@@ -10,6 +10,7 @@ import { alertSound, doneSound, floorSound, isMuted, setMuted, stepSound, unlock
 import { renderMarkdown } from './markdown.js';
 import { ToolDesk } from './tools.js';
 import { Tour, tourSeen } from './tour.js';
+import { playIntro } from './intro.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -1699,6 +1700,7 @@ async function loadManual() {
 }
 
 $('open-manual').addEventListener('click', () => void openManual());
+$('replay-intro').addEventListener('click', () => playIntro({ onDone: () => $('replay-intro').focus() }));
 $('manual-close').addEventListener('click', () => ($('manual').hidden = true));
 $('manual-org').addEventListener('change', () => {
   const option = $('manual-org').selectedOptions[0];
@@ -1708,6 +1710,7 @@ $('manual-org').addEventListener('change', () => {
 $('manual-level').addEventListener('change', () => void loadManual());
 
 async function boot() {
+  if (!new URLSearchParams(location.search).has('nointro')) playIntro();
   await loadPracticals();
   const inRound = state.practicals.length > 0 && (await rejoin());
   reloadedNote(inRound);
