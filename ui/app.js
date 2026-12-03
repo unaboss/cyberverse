@@ -3,14 +3,19 @@
 // the raw world.
 
 import { Floor } from './floor.js';
-import { Town, nextFloor, towerStatus } from './town.js';
+import { PixelFloor, machineIcon } from './pixel/floormap.js';
+import { livePortrait } from './pixel/portrait.js';
+import { PixelSkin } from './pixel/skin.js';
+import { Street } from './street.js';
+import { TowerView } from './towerview.js';
 import { Desk } from './windows.js';
 import { besideRect, clamp, cornerSpot, freeArea } from './geometry.js';
-import { alertSound, doneSound, floorSound, isMuted, setMuted, stepSound, unlockSound } from './sound.js';
+import { alertSound, doneSound, floorSound, isMuted, setMuted, sfx, stepSound, unlockSound } from './sound.js';
 import { renderMarkdown } from './markdown.js';
 import { ToolDesk } from './tools.js';
 import { Tour, tourSeen } from './tour.js';
-import { playIntro } from './intro.js';
+import { goFullScreen, playIntro, startGate } from './intro.js';
+import { Learn } from './learn.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -86,17 +91,49 @@ const state = {
 /** Seconds on one step before Show me starts to glow. */
 const HINT_AFTER_MS = 45_000;
 const DONE_KEY = 'cyberverse.floorsDone';
-const TOWER_KEY = 'cyberverse.tower';
 /** This tab's round, so a refresh puts you back in it. */
 const ROUND_KEY = 'cyberverse.round';
 /** Why the page last reloaded itself in dev mode. */
 const RELOAD_KEY = 'cyberverse.reloaded';
-const TIER_NAME = { intro: 'Intro', intermediate: 'Intermediate', advanced: 'Advanced' };
 
-const floor = new Floor($('floor'), {
+const floorHandlers = {
   onHost: (key) => openHost(key),
   onRoom: (dept) => openRoom(dept),
-});
+  onEmpty: () => ($('room').hidden = true),
+};
+// Two maps: the isometric office (with its pixel skin on the pixel-console floors)
+// and the top-down pixel office, kept behind ?pixelmap.
+const svgFloor = new Floor($('floor'), floorHandlers);
+const pixelFloor = new PixelFloor($('pfloor'), floorHandlers);
+// The isometric map drawn again as pixel art, with a city behind it.
+const skin = new PixelSkin($('floor'), $('fskin'));
+let floor = pixelFloor;
+// A handle for browser tests and poking about in the console.
+globalThis.cyberverseDebug = { pixelFloor, svgFloor, skin, get state() { return state; } };
+
+/** Is the round on the pixel console? */
+let pxConsole = false;
+
+function pickFloor(snap) {
+  const params = new URLSearchParams(location.search);
+  // Every floor has the isometric office redrawn in pixels, with the pixel console.
+  // ?pixelmap swaps in the top-down pixel office; ?svgmap keeps the plain old map and console.
+  const pixel = !params.has('svgmap');
+  const topDown = pixel && params.has('pixelmap') && snap.role === 'prey' && !snap.org.sites;
+  pxConsole = pixel;
+  $('round').classList.toggle('px-ui', pixel);
+  $('round').classList.toggle('px-round', pixel);
+  for (const sid of ['briefing', 'debrief', 'complete']) {
+    $(sid).classList.toggle('px-ui', pixel);
+    $(sid).classList.toggle('px-modal', pixel);
+  }
+  document.body.classList.toggle('px-game', pixel);
+  floor = topDown ? pixelFloor : svgFloor;
+  $('floor').style.display = topDown ? 'none' : '';
+  $('pfloor').style.display = topDown ? '' : 'none';
+  $('floor-view').classList.toggle('pixel-map', topDown);
+  skin.enable(pixel && !topDown);
+}
 
 // ------------------------------------------------------------------ windows
 
@@ -116,7 +153,7 @@ desk.add('guide', $('guide'), {
   title: 'Guide',
   defaults: (W, H) => {
     const w = sideWidth(W);
-    return { x: W - w - M, y: M, w, h: null, maxH: Math.round(H * 0.64) };
+    return { x: W - w - M, y: M, w, h: null, maxH: Math.round(H * 0.74) };
   },
 });
 desk.add('soc', $('soc'), {
@@ -152,7 +189,7 @@ desk.add('host', $('host'), {
   title: 'Machine',
   bar: $('host').querySelector('.drawer-head'),
   defaults: (W, H) => {
-    const h = Math.round(clamp(H * 0.44, 260, 440));
+    const h = Math.round(clamp(H * 0.4, 240, 420));
     return { x: M, y: H - h - M, w: Math.max(320, W - rightWidth(W) - 3 * M), h };
   },
 });
@@ -172,6 +209,18 @@ desk.add('term', $('term'), {
   },
 });
 
+desk.add('notebook', $('notebook'), {
+  title: 'Notebook',
+  bar: $('notebook').querySelector('.drawer-head'),
+  defaults: (W, H) => {
+    const w = Math.round(clamp(W * 0.3, 320, 420));
+    // Above the machine window when that's open, so the two never overlap.
+    const host = desk.rect('host');
+    const bottom = host && host.left < M + w ? host.top - M : H - M;
+    return { x: M, y: M, w, h: Math.round(clamp(Math.min(H * 0.72, bottom - M), 220, 620)) };
+  },
+});
+
 // The floor's desk tools: one window each, over the left of the floor.
 const toolDesk = new ToolDesk({
   desk,
@@ -181,6 +230,51 @@ const toolDesk = new ToolDesk({
   ctx: { snap: () => state.snap, openHost: (key) => openHost(key), toast: (text, sev) => toast(text, sev) },
 });
 
+// Small lessons woven into the round: the notebook, "who is this?", labelled logs, and more.
+const learn = new Learn({
+  snap: () => state.snap,
+  floor: () => floor,
+  openHost: (key) => openHost(key),
+  toast: (text) => toast(text),
+  sfx: (name) => sfx(name),
+  caption: $('map-caption'),
+  button: $('map-book'),
+  layer: $('round'),
+  blockButton: (ip) => (state.snap?.role === 'prey' && state.snap.status !== 'ended' ? lockable('block', h('button', { class: 'small danger', type: 'button', onclick: () => act({ type: 'block', src: ip }) }, `Block ${ip} at the firewall`)) : null),
+});
+$('nb-root').append(learn.panel);
+
+function toggleNotebook(open = $('notebook').hidden) {
+  $('notebook').hidden = !open;
+  $('map-book').classList.remove('fresh');
+  if (open) {
+    desk.open('notebook');
+    learn.open();
+    look('tab', 'notebook');
+  }
+}
+$('map-book').addEventListener('click', () => toggleNotebook());
+$('nb-close').addEventListener('click', () => toggleNotebook(false));
+
+function toggleBlind(on = !$('floor').classList.contains('blind-map')) {
+  const blind = learn.blindMap(on);
+  $('map-blind').setAttribute('aria-pressed', String(on));
+  $('map-blind').classList.toggle('on', on);
+  if (!on) {
+    hideCaption();
+    return;
+  }
+  showCaption({
+    kicker: 'Blind spots',
+    title: blind.length ? `${blind.length} machine${blind.length === 1 ? ' sends' : 's send'} you no logs` : 'Every machine on this floor sends you logs',
+    text: blind.length
+      ? 'The red ones have no log agent, so nothing that happens on them reaches you: no logins, no alerts. Attackers love a blind spot. Turn a sensor on, or put an agent on them.'
+      : 'Nothing on this floor is dark to you. Coverage is a map: keep it this way.',
+    rooms: blind.map(({ host }) => ({ id: floor.roomOf(host.key), name: host.name })),
+  });
+}
+$('map-blind').addEventListener('click', () => toggleBlind());
+
 /** Fit the floor into the part of the stage the open windows leave free. */
 function fitFloor() {
   const view = $('floor-view');
@@ -188,6 +282,7 @@ function fitFloor() {
   if (desk.onPhone) {
     for (const side of sides) view.style[side] = '';
     state.free = null;
+    pixelFloor.setViewport(null);
     return;
   }
   const { width: W, height: H } = $('stage').getBoundingClientRect();
@@ -195,6 +290,8 @@ function fitFloor() {
   const free = freeArea(W, H, desk.visibleRects({ open: true }));
   state.free = free;
   for (const side of sides) view.style[side] = `${Math.round(free[side])}px`;
+  // The pixel office fills the whole stage, under the windows, and frames itself in the free part.
+  if (floor === pixelFloor) pixelFloor.setViewport(free);
 }
 
 $('layout-reset').addEventListener('click', () => {
@@ -225,6 +322,7 @@ function showNote(last) {
     close,
   );
   box.replaceChildren(note);
+  sfx('pop');
   close.addEventListener('click', () => hideNote());
 
   if (!desk.onPhone) {
@@ -274,7 +372,8 @@ function hideNote(note) {
 
 /** The rectangle the "Done" note sits beside: the window you just used, else the guide. */
 function noteAnchor() {
-  if (state.lastWin === 'room' && !$('room').hidden) return desk.relative($('room').getBoundingClientRect());
+  // On the pixel office the room's box already sits by the room: "Done" goes by the guide.
+  if (state.lastWin === 'room' && !$('room').hidden && floor !== pixelFloor) return desk.relative($('room').getBoundingClientRect());
   for (const id of [state.lastWin, 'guide']) {
     if (!id || id === 'room' || desk.folded(id)) continue;
     const r = desk.rect(id);
@@ -388,88 +487,31 @@ function durationText(p) {
   return p.durationMin > 0 ? `${p.durationMin} min` : 'no time limit';
 }
 
-const town = new Town($('town'), {
-  onPick: (towerId) => {
-    state.tower = towerId;
-    try {
-      localStorage.setItem(TOWER_KEY, towerId);
-    } catch {
-      /* a private window: the choice just won't stick */
-    }
-    renderStart();
-    if (window.matchMedia('(max-width: 900px)').matches) $('towers').scrollIntoView({ behavior: 'smooth', block: 'start' });
+const towerView = new TowerView({
+  practical: (id) => state.practicals.find((p) => p.id === id),
+  done: () => doneSet(),
+  onPlay: (p) => {
+    towerView.close(true);
+    void prepare(p);
   },
 });
 
-/** The tower the town has picked: the last one you chose, else the intro defend tower. */
-function pickedTower() {
-  let saved = null;
-  try {
-    saved = localStorage.getItem(TOWER_KEY);
-  } catch {
-    /* no storage: fall through to the default */
-  }
-  const id = state.tower ?? saved;
-  return state.towers.find((t) => t.id === id) ?? state.towers.find((t) => t.role === 'prey' && t.tier === 'intro') ?? state.towers[0] ?? null;
-}
+const street = new Street($('street-wrap'), {
+  onOpen: (towerId, from) => {
+    const tower = state.towers.find((t) => t.id === towerId);
+    if (tower) towerView.show(tower, from);
+  },
+});
+street.puppetIn(document.querySelector('.street-page'));
 
 function renderStart() {
   const done = doneSet();
-  const tower = pickedTower();
-  state.tower = tower?.id ?? null;
-  town.render(state.towers, { selected: state.tower, done });
-  $('towers').replaceChildren(...(tower ? [towerCard(tower, done)] : []));
+  street.render(state.towers, { done });
+  $('towers').replaceChildren();
   const inTower = new Set(state.towers.flatMap((t) => t.floors.map((f) => f.practical).filter(Boolean)));
   const others = state.practicals.filter((p) => !inTower.has(p.id));
   $('others-head').hidden = others.length === 0;
   $('practicals').replaceChildren(...others.map((p) => practicalCard(p)));
-}
-
-function towerCard(tower, done) {
-  const next = nextFloor(tower, done);
-  const floors = [...tower.floors].sort((a, b) => b.floor - a.floor);
-  const side = tower.role === 'prey' ? 'Defend' : 'Attack';
-  return h(
-    'article',
-    { class: `tower ${tower.role}` },
-    h(
-      'header',
-      { class: 'tower-head' },
-      h('div', { class: 'chips' }, h('span', { class: `chip ${tower.role}` }, side), h('span', { class: 'chip tier' }, TIER_NAME[tower.tier] ?? tower.tier)),
-      h('h2', {}, tower.name),
-      h('p', { class: 'note' }, tower.blurb),
-      h('small', { class: 'tower-status' }, towerStatus(tower, done)),
-    ),
-    floors.length
-      ? h('ol', { class: 'tower-floors' }, ...floors.map((f) => floorRow(f, done, next)))
-      : h(
-          'div',
-          { class: 'tower-empty' },
-          h('b', {}, 'No floors yet'),
-          h('p', { class: 'note' }, "This tower's floors get designed with you, one at a time, once the intro towers are built. Each one will climb from easy to hard, like the intro tower does."),
-        ),
-  );
-}
-
-function floorRow(f, done, next) {
-  const p = f.practical ? state.practicals.find((x) => x.id === f.practical) : null;
-  const isDone = !!p && done.has(p.id);
-  const isNext = next === f;
-  return h(
-    'li',
-    { class: `floor-row ${p ? 'open' : 'coming'}${isDone ? ' done' : ''}${isNext ? ' next' : ''}` },
-    h('span', { class: 'floor-no mono' }, isDone ? '✓' : String(f.floor)),
-    h(
-      'div',
-      { class: 'floor-info' },
-      h('b', {}, `Floor ${f.floor}: ${f.title}`, p?.status === 'placeholder' ? h('span', { class: 'tag' }, '  placeholder') : null),
-      h('small', {}, f.teaches),
-      p ? h('small', { class: 'meta' }, `${p.orgName} · starts ${p.startTime} · ${durationText(p)}${p.guided ? ' · guided' : ''}`) : null,
-    ),
-    p
-      ? h('button', { class: isNext ? 'primary small' : 'small', onclick: () => prepare(p) }, isDone ? 'Play again' : isNext ? 'Start here' : 'Play')
-      : h('span', { class: 'coming-tag' }, 'Coming'),
-  );
 }
 
 function practicalCard(p) {
@@ -505,7 +547,8 @@ function brief(practical) {
   $('brief-role').textContent = spot ? `${spot.tower.name} · floor ${spot.floor.floor}` : practical.role === 'prey' ? 'You defend' : 'You attack';
   $('brief-title').textContent = practical.title;
   $('brief-go').textContent = practical.guided ? 'Start' : 'Begin';
-  $('brief-text').textContent = practical.briefing;
+  // The YAML keeps its line breaks; only the blank lines between paragraphs are meant.
+  $('brief-text').textContent = practical.briefing.trim().replace(/([^\n])\n(?!\n)/g, '$1 ');
   $('brief-placeholder').hidden = practical.status !== 'placeholder';
   $('briefing').hidden = false;
   $('brief-go').focus();
@@ -634,6 +677,34 @@ function startRound(snap, { rejoin = false } = {}) {
   $('stop').textContent = snap.guide ? 'Leave floor' : 'End round';
   $('pause').hidden = false;
   hideCaption(true);
+  // The notebook page this floor is about, and a nudge towards it.
+  const featured = {
+    'defend-03-close-the-door': 'doors',
+    'defend-04-default-password': 'passwords',
+    'defend-05-the-lure': 'phishing',
+    'defend-mid-00-crown-jewels': 'networks',
+    'defend-mid-01-patch-tuesday': 'vulns',
+    'defend-mid-02-slow-scan': 'slowscan',
+    'defend-mid-03-load-shedding': 'power',
+    'defend-mid-04-helpdesk-monday': 'callers',
+    'defend-mid-06-no-electricity': 'traffic',
+    'defend-mid-07-ransomware': 'backups',
+    'defend-adv-00-sign-ins': 'queries',
+    'defend-adv-02-scraper': 'queries',
+    'defend-adv-05-insider': 'queries',
+    'defend-adv-06-monthly-report': 'queries',
+  }[snap.practical.id] ?? 'addresses';
+  learn.featured = featured === 'addresses' ? null : featured;
+  learn.tab = featured;
+  $('map-book').hidden = !prey;
+  $('map-blind').hidden = !prey;
+  $('notebook').hidden = true;
+  $('map-book').classList.toggle('fresh', prey && featured !== 'addresses');
+  $('map-blind').classList.toggle('fresh', prey && snap.practical.id === 'defend-06-what-you-cant-see');
+  $('floor').classList.remove('blind-map');
+  $('map-blind').classList.remove('on');
+  pickFloor(snap);
+  fitFloor();
   floor.prepare({ map: prey ? snap.practical.map : null, known: prey ? knownRooms(snap) : null, intro: prey && !rejoin });
   state.introDone = false;
   legend(prey);
@@ -670,6 +741,8 @@ function apply(snap) {
     if (state.busy === 0) $('term-prompt').textContent = snap.terminal.prompt;
   }
   if (state.host) renderHost();
+  learn.mapLabels();
+  if (!$('notebook').hidden && learn.tab === 'addresses') learn.refresh();
   renderGuide(snap);
   $('pause').textContent = snap.status === 'paused' ? 'Resume' : 'Pause';
   if (snap.status === 'ended') ended(snap);
@@ -821,7 +894,7 @@ function alertItem(a) {
     'li',
     { class: `alert sev-${a.severity}${a.status === 'closed' ? ' closed' : ''}${freshId === a.id ? ' fresh' : ''}${a.drill ? ' drill' : ''}${state.glowAlert?.id === a.id && Date.now() < state.glowAlert.until ? ' guide-glow' : ''}`, 'data-alert': a.id },
     h('div', { class: 'alert-top' }, h('span', { class: 'alert-sev' }, a.severity), a.drill ? h('span', { class: 'drill-tag' }, 'Test') : null, h('span', { class: 'alert-name' }, a.name), h('span', { class: 'alert-time' }, a.clock)),
-    h('div', { class: 'alert-sum' }, a.summary),
+    h('div', { class: 'alert-sum' }, ...learn.rich(a.summary, { words: false })),
   );
   li.addEventListener('click', () => {
     state.expanded = expanded ? null : a.id;
@@ -832,7 +905,7 @@ function alertItem(a) {
     const more = h(
       'div',
       { class: 'alert-more', onclick: (e) => e.stopPropagation() },
-      a.src ? h('p', { class: 'alert-from' }, h('b', {}, 'From '), h('span', { class: 'mono' }, a.src), ` · ${fromWho(a)}`) : null,
+      a.src ? h('p', { class: 'alert-from' }, h('b', {}, 'From '), learn.ipLink(a.src), ` · ${fromWho(a)}`) : null,
       h('p', {}, a.response),
       h('div', { class: 'tag' }, `${a.drill ? 'Practice alert' : `${a.rule} · ATT&CK ${a.attack} · ${a.sensor}`} · seen ${a.count} time${a.count === 1 ? '' : 's'} · ${a.verdict ? `closed as ${a.verdict.replace('-', ' ')}` : a.status}`),
       h(
@@ -843,6 +916,7 @@ function alertItem(a) {
         a.status !== 'closed' ? h('button', { class: 'small', onclick: () => act({ type: 'classify', alert: a.id, verdict: 'false-positive' }) }, 'False positive') : null,
         a.src && isOutside(a.src) && !state.snap.blocks.includes(a.src) ? lockable('block', h('button', { class: 'small danger', onclick: () => act({ type: 'block', src: a.src }) }, `Block ${a.src}`)) : null,
         a.host ? h('button', { class: 'small', onclick: () => openHost(a.host) }, 'Open machine') : null,
+        a.host && !a.drill ? h('button', { class: 'small follow', onclick: () => (clearTimeout(state.captionTimer), learn.follow(a)) }, 'Follow the attack ▶') : null,
         a.srcHost && a.srcHost !== a.host ? h('button', { class: 'small', onclick: () => openHost(a.srcHost) }, 'Open where it came from') : null,
       ),
     );
@@ -1055,7 +1129,7 @@ function showCaption({ kicker, title, text, rooms, short = false }) {
   ];
   // replaceChildren() would print a null as the text "null".
   box.replaceChildren(...parts.filter(Boolean));
-  box.classList.remove('leaving');
+  box.classList.remove('leaving', 'trail');
   box.hidden = false;
   const wait = () => {
     clearTimeout(state.captionTimer);
@@ -1133,6 +1207,8 @@ document.addEventListener('keydown', (event) => {
   else if (event.key === '-' || event.key === '_') floor.zoomBy(1 / 1.4);
   else if (event.key === '0') floor.fit();
   else if (event.key === '?') startTour(state.snap);
+  else if ((event.key === 'n' || event.key === 'N') && state.snap?.role === 'prey') toggleNotebook();
+  else if ((event.key === 'b' || event.key === 'B') && state.snap?.role === 'prey') toggleBlind();
   else return;
   event.preventDefault();
 });
@@ -1183,17 +1259,30 @@ function renderGuide(snap) {
   }
   desk.setTitle('guide', cur ? `Guide · ${cur.index + 1} of ${g.steps.length} · ${cur.title}` : 'Guide');
 
-  const initials = g.mentor.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase();
-  const head = h(
+  const dots = h('ol', { class: 'guide-dots', 'aria-label': `${doneCount} of ${g.steps.length} steps done` }, ...g.steps.map((step) => h('li', { class: step.status, title: step.title })));
+  // Floors without pixel art keep the old card: initials, a row of dots, no typing.
+  const pixel = pxConsole;
+  const makeHead = () => pixel ? pixelHead() : h(
     'header',
     { class: 'guide-head' },
-    h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials),
+    h('span', { class: 'avatar', 'aria-hidden': 'true' }, g.mentor.name.split(/\s+/).map((w) => w[0] ?? '').join('').slice(0, 2).toUpperCase()),
     h('div', { class: 'who' }, h('b', {}, g.mentor.name), h('small', {}, g.mentor.role)),
   );
-  const dots = h('ol', { class: 'guide-dots', 'aria-label': `${doneCount} of ${g.steps.length} steps done` }, ...g.steps.map((step) => h('li', { class: step.status, title: step.title })));
+  const pixelHead = () => h(
+    'header',
+    { class: 'guide-head' },
+    h('span', { class: 'guide-face', 'aria-hidden': 'true' }, mentorPortrait(g.mentor.name)),
+    h(
+      'div',
+      { class: 'who' },
+      h('b', {}, g.mentor.name),
+      h('small', {}, g.mentor.role),
+      h('div', { class: 'guide-progress' }, dots, h('span', { class: 'guide-count' }, `${doneCount}/${g.steps.length}`)),
+    ),
+  );
   if (!cur) {
     state.guideKey = null;
-    card.replaceChildren(head, dots);
+    card.replaceChildren(makeHead(), ...(pixel ? [] : [dots]));
     return;
   }
 
@@ -1202,9 +1291,10 @@ function renderGuide(snap) {
   const key = JSON.stringify([g.current, g.feedback, doneCount, stuck, state.hintShown, snap.fast]);
   if (key === state.guideKey && card.childElementCount > 0) return;
   state.guideKey = key;
-  const parts = [head, dots];
-  parts.push(h('h3', { class: 'guide-title' }, cur.title), h('p', { class: 'guide-say' }, cur.say));
-  parts.push(h('div', { class: 'guide-do' }, h('span', { class: 'guide-do-label' }, 'Your turn'), cur.do));
+  const parts = pixel ? [makeHead()] : [makeHead(), dots];
+  const say = h('p', { class: 'guide-say' }, ...learn.rich(cur.say));
+  parts.push(h('h3', { class: 'guide-title' }, pixel ? h('span', { class: 'guide-step' }, `Step ${cur.index + 1}`) : null, cur.title), say);
+  parts.push(h('div', { class: 'guide-do' }, h('span', { class: 'guide-do-label' }, 'Your turn'), h('span', { class: 'guide-do-text' }, ...learn.rich(cur.do))));
   if (cur.waiting) {
     parts.push(h('div', { class: 'guide-wait' }, 'Watch closely. It is about to happen.'));
   }
@@ -1248,12 +1338,12 @@ function renderGuide(snap) {
         { class: 'guide-ask' },
         h('b', {}, cur.ask.question),
         ...cur.ask.options.map((text, i) => h('button', { class: 'option', onclick: () => void quiet({ type: 'answer', option: i }) }, text)),
-        answered ? h('p', { class: `guide-feedback${answered.correct ? ' right' : ''}` }, answered.text) : null,
+        answered ? h('p', { class: `guide-feedback${answered.correct ? ' right' : ''}` }, ...learn.rich(answered.text)) : null,
       ),
     );
   }
   if (state.hintShown === cur.id) {
-    parts.push(h('p', { class: 'guide-hint' }, cur.hint));
+    parts.push(h('p', { class: 'guide-hint' }, ...learn.rich(cur.hint)));
   }
   parts.push(
     h(
@@ -1264,6 +1354,56 @@ function renderGuide(snap) {
     ),
   );
   card.replaceChildren(...parts);
+  if (pixel) typeSay(say, cur);
+}
+
+/** The mentor's face on the guide card: one canvas for the whole round, so it never flickers. */
+function mentorPortrait(name) {
+  if (state.portrait?.name !== name) {
+    state.portrait?.live.stop();
+    state.portrait = { name, live: livePortrait(name) };
+  }
+  return state.portrait.live.canvas;
+}
+
+/** A new step's words type themselves out, RPG style, while the mentor talks. Click to finish. */
+function typeSay(el, cur) {
+  clearInterval(state.typeTimer);
+  const live = state.portrait?.live;
+  const text = cur.say;
+  if (state.typedStep === cur.id || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    state.typedStep = cur.id;
+    live?.talk(false);
+    return;
+  }
+  state.typedStep = cur.id;
+  // The rest of the text is there but invisible, so the card never jumps as it types.
+  const shown = document.createTextNode('');
+  const rest = h('span', { class: 'say-rest', 'aria-hidden': 'true' }, text);
+  el.replaceChildren(shown, rest);
+  el.classList.add('typing');
+  el.setAttribute('aria-label', text);
+  live?.talk(true);
+  let i = 0;
+  const finish = () => {
+    clearInterval(state.typeTimer);
+    el.replaceChildren(...learn.rich(text));
+    el.classList.remove('typing');
+    el.removeAttribute('aria-label');
+    live?.talk(false);
+  };
+  el.addEventListener('click', finish, { once: true });
+  state.typeTimer = setInterval(() => {
+    if (!el.isConnected) {
+      finish();
+      return;
+    }
+    i = Math.min(text.length, i + 2);
+    shown.nodeValue = text.slice(0, i);
+    rest.textContent = text.slice(i);
+    if (i % 8 === 0) sfx('talk');
+    if (i >= text.length) finish();
+  }, 26);
 }
 
 /** Make the thing the step is about glow, and show the hint. */
@@ -1309,11 +1449,15 @@ function openHost(key) {
   revealRoom(floor.roomOf(key));
   state.host = key;
   floor.select(key);
+  // Once the machine window has opened, keep the machine in sight on the map.
+  setTimeout(() => state.host === key && floor.keepInView?.(key), 260);
   $('room').hidden = true;
   $('host').hidden = false;
   desk.open('host');
+  state.logKeyFor = null;
   renderHost();
   look('host', key);
+  if (state.snap.role === 'prey') learn.learnHost(hostByKey(key)?.host);
   clearInterval(state.logsTimer);
   if (state.snap.role === 'prey') {
     void loadLogs();
@@ -1347,6 +1491,10 @@ function renderHost() {
   const { host, dept } = found;
   const prey = state.snap.role === 'prey';
   $('host-name').textContent = host.name;
+  if (state.hostIconFor !== host.key) {
+    state.hostIconFor = host.key;
+    $('host-icon').replaceChildren(machineIcon(host.kind));
+  }
   $('host-sub').textContent = `${host.fqdn} · ${host.ip}`;
   const facts = prey
     ? [
@@ -1383,11 +1531,12 @@ function renderHost() {
     const floors = ['isolate', 'rebuild', 'lock', 'reset'].map(lockedOn).filter((n) => n !== null);
     if (floors.length) actions.append(h('p', { class: 'note locked-note' }, `These buttons unlock from floor ${Math.min(...floors)}. Today you only look.`));
   }
-  $('host-ports').replaceChildren(
-    ...(host.ports.length === 0
-      ? [h('li', {}, prey ? 'No listening services.' : 'Nothing found yet. Try nmap -sV.')]
-      : host.ports.map((p) => h('li', {}, h('b', {}, `${p.port}/tcp`), `  ${p.name ?? ''}  ${p.product ?? ''} ${p.version ?? ''}`))),
-  );
+  $('host-ports').replaceChildren(...learn.doors(host, prey));
+  // The key to the log lines, with its one-time question, once per machine you open.
+  if (prey && state.logKeyFor !== host.key) {
+    state.logKeyFor = host.key;
+    $('log-key-box').replaceChildren(learn.logKey($('host-logs')));
+  }
   $('logs-col').hidden = !prey;
   $('host').classList.toggle('no-logs', !prey);
 }
@@ -1399,8 +1548,16 @@ async function loadLogs() {
     const pre = $('host-logs');
     const atBottom = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 8;
     const found = hostByKey(state.host);
-    pre.textContent = lines.length ? lines.join('\n') : found?.host.logAgent ? 'No log lines yet.' : 'This machine sends no logs to the SOC, so you cannot see what happens on it.';
-    if (atBottom) pre.scrollTop = pre.scrollHeight;
+    const seen = state.logSeen?.host === state.host ? state.logSeen : null;
+    const last = lines.at(-1) ?? null;
+    if (seen && seen.n === lines.length && seen.last === last) return;
+    // Lines that arrived since the last look flash as they land.
+    const from = seen ? lines.lastIndexOf(seen.last) + 1 : lines.length;
+    state.logSeen = { host: state.host, n: lines.length, last };
+    pre.classList.toggle('blind', !lines.length && !found?.host.logAgent);
+    if (!lines.length) pre.textContent = found?.host.logAgent ? 'No log lines yet.' : 'This machine sends no logs to the SOC, so you cannot see what happens on it.';
+    else pre.replaceChildren(...lines.map((line, i) => learn.logLine(line, i >= from)));
+    if (atBottom || from < lines.length) pre.scrollTop = pre.scrollHeight;
   } catch {
     /* try again on the next tick */
   }
@@ -1428,6 +1585,20 @@ function openRoom(deptId) {
     pop.style.top = `${Math.round(Math.max(8, wrap.top + 8))}px`;
     return;
   }
+  // The pixel office knows where the room is: the box goes right beside it.
+  const at = floor.roomClientRect?.(deptId);
+  if (at) {
+    const anchor = desk.relative(at);
+    const w = pop.offsetWidth;
+    const hgt = pop.offsetHeight;
+    const spot = besideRect(anchor, w, hgt, stage.width, stage.height, desk.visibleRects());
+    const overlaps = spot.x < anchor.right && spot.x + w > anchor.left && spot.y < anchor.bottom && spot.y + hgt > anchor.top;
+    if (!overlaps) {
+      pop.style.left = `${Math.round(stage.left + spot.x)}px`;
+      pop.style.top = `${Math.round(stage.top + spot.y)}px`;
+      return;
+    }
+  }
   const free = state.free ?? { left: 0, top: 0, right: stage.width, bottom: stage.height };
   const spot = cornerSpot(free, pop.offsetWidth, pop.offsetHeight, desk.visibleRects());
   pop.style.left = `${Math.round(stage.left + spot.x)}px`;
@@ -1435,7 +1606,7 @@ function openRoom(deptId) {
 }
 
 document.addEventListener('click', (e) => {
-  if (!$('room').hidden && !$('room').contains(e.target) && !e.target.closest?.('.room')) $('room').hidden = true;
+  if (!$('room').hidden && !$('room').contains(e.target) && !e.target.closest?.('.room, .pf-canvas')) $('room').hidden = true;
 });
 
 // ------------------------------------------------------------- the terminal
@@ -1596,7 +1767,48 @@ function showComplete(snap) {
   const canGo = !g.complete || !!nextPractical;
   go.hidden = !canGo;
   $('cp-tower').className = canGo ? 'ghost' : 'primary';
+  hideNote();
+  $('complete').classList.toggle('won', !!g.complete);
   $('complete').hidden = false;
+  if (g.complete) confetti($('cp-confetti'));
+}
+
+/** Pixel confetti over the win screen, for a few seconds. */
+function confetti(canvas) {
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const k = 4; // screen pixels per confetti pixel
+  canvas.width = Math.ceil(innerWidth / k);
+  canvas.height = Math.ceil(innerHeight / k);
+  const g = canvas.getContext('2d');
+  const cols = ['#ffe066', '#3ccf86', '#35d0e0', '#ff3b4e', '#ff8a4a', '#c9a8ff', '#f4f6fb'];
+  const bits = Array.from({ length: 140 }, (_, i) => ({
+    x: canvas.width / 2 + (Math.random() - 0.5) * 40,
+    y: canvas.height * 0.42,
+    vx: (Math.random() - 0.5) * 90,
+    vy: -40 - Math.random() * 70,
+    c: cols[i % cols.length],
+    s: Math.random() > 0.7 ? 2 : 1,
+    flip: Math.random() * 6,
+  }));
+  const t0 = performance.now();
+  let last = t0;
+  const step = (t) => {
+    const dt = Math.min(0.05, (t - last) / 1000);
+    last = t;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    for (const b of bits) {
+      b.vy += 70 * dt;
+      b.vx *= 0.99;
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+      const w = Math.floor((t / 1000) * 8 + b.flip) % 3 === 0 ? 1 : b.s + 1;
+      g.fillStyle = b.c;
+      g.fillRect(Math.round(b.x), Math.round(b.y), w, b.s);
+    }
+    if (t - t0 < 4200 && !$('complete').hidden) requestAnimationFrame(step);
+    else g.clearRect(0, 0, canvas.width, canvas.height);
+  };
+  requestAnimationFrame(step);
 }
 
 function restart(practicalId) {
@@ -1700,7 +1912,18 @@ async function loadManual() {
 }
 
 $('open-manual').addEventListener('click', () => void openManual());
-$('replay-intro').addEventListener('click', () => playIntro({ onDone: () => $('replay-intro').focus() }));
+$('full-screen').addEventListener('click', () => {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else goFullScreen();
+});
+document.addEventListener('fullscreenchange', () => {
+  $('full-screen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
+});
+$('replay-intro').addEventListener('click', () => {
+  goFullScreen();
+  street.hold();
+  playIntro({ onDone: (how) => street.enter(how === 'go') });
+});
 $('manual-close').addEventListener('click', () => ($('manual').hidden = true));
 $('manual-org').addEventListener('change', () => {
   const option = $('manual-org').selectedOptions[0];
@@ -1710,7 +1933,10 @@ $('manual-org').addEventListener('change', () => {
 $('manual-level').addEventListener('change', () => void loadManual());
 
 async function boot() {
-  if (!new URLSearchParams(location.search).has('nointro')) playIntro();
+  if (!new URLSearchParams(location.search).has('nointro')) {
+    street.hold();
+    startGate({ onDone: (how) => street.enter(how === 'go') });
+  }
   await loadPracticals();
   const inRound = state.practicals.length > 0 && (await rejoin());
   reloadedNote(inRound);

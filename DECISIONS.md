@@ -53,3 +53,29 @@ VM is the suggestion, so the VM is the blast radius), host firewall rules so
 lab containers can't reach the host, Suricata's host networking and
 capabilities, and whether to mirror the images instead of pulling from Docker
 Hub.
+
+### 2026-12-03: three.js for the 3D new hire
+
+`three` 0.187.0 (MIT), pinned, runtime, so the new hire (and later other
+animation) can be a real 3D model, built in Blender and loaded as a `.glb`.
+The UI has no bundler, so `npm run vendor:three` copies the build and the
+GLTF loader into `ui/vendor/three`, where the page loads them as plain files.
+Models carry no textures (colours are materials), so the page's CSP stays as it
+is. Blender is only used to make the model; nothing from it ships. Asked for by
+the owner on 2026-12-03.
+
+### 2026-12-03: pixel art for the whole game
+
+The owner picked pixel art as the look for all of Cyberverse, starting with
+the opening scene. Scenes are drawn in code onto a 320 x 180 canvas
+(`ui/pixel/`) and scaled up by a whole number, so pixels stay square and
+crisp; characters are built from parts per pose and given a one-pixel ink
+outline. No image files or tools are needed to change the art. Three pixel
+fonts are vendored in `ui/fonts` as woff2 (Press Start 2P, Pixelify Sans,
+Silkscreen; all SIL Open Font License 1.1). The 3D new hire (three.js) stays
+on the street and tower pages until those get their pixel versions.
+Update, same day: the street and the tower view are pixel art now too, so no
+page loads three.js or `ui/hire3d.js` any more. They are left in place until
+the owner decides whether any 3D comes back; removing them means deleting
+`ui/hire3d.js`, `ui/vendor/three`, `ui/models`, `src/vendor-three.ts`, the
+`vendor:three` script and the `three` dependency.

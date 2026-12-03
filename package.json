@@ -19,9 +19,11 @@
     "cf:build": "node cloudflare/build.ts",
     "cf:check": "node cloudflare/build.ts && tsc -p cloudflare/tsconfig.json",
     "cf:dev": "node cloudflare/build.ts && wrangler dev -c cloudflare/wrangler.jsonc --var LAB_OPEN:local-only",
-    "cf:deploy": "node cloudflare/build.ts && wrangler deploy -c cloudflare/wrangler.jsonc"
+    "cf:deploy": "node cloudflare/build.ts && wrangler deploy -c cloudflare/wrangler.jsonc",
+    "vendor:three": "node src/vendor-three.ts"
   },
   "dependencies": {
+    "three": "0.187.0",
     "yaml": "^2.9.1"
   },
   "devDependencies": {

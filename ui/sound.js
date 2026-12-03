@@ -85,3 +85,49 @@ export function floorSound() {
   const now = ctx.currentTime;
   [660, 880, 990, 1320].forEach((f, i) => tone(f, now + i * 0.11, 0.2, 'triangle', 0.05));
 }
+
+/** Little chiptune blips for the pixel scenes. */
+export function sfx(name) {
+  if (muted || !ctx) return;
+  const now = ctx.currentTime;
+  switch (name) {
+    case 'hop':
+      tone(330, now, 0.05, 'square', 0.025);
+      tone(523, now + 0.04, 0.06, 'square', 0.025);
+      break;
+    case 'land':
+      tone(150, now, 0.05, 'square', 0.03);
+      break;
+    case 'throw':
+      tone(880, now, 0.08, 'triangle', 0.03);
+      tone(660, now + 0.07, 0.08, 'triangle', 0.03);
+      break;
+    case 'catch':
+      tone(392, now, 0.05, 'square', 0.035);
+      tone(784, now + 0.06, 0.1, 'square', 0.035);
+      break;
+    case 'select':
+      tone(988, now, 0.04, 'square', 0.02);
+      tone(1318, now + 0.035, 0.05, 'square', 0.018);
+      break;
+    case 'room':
+      tone(523, now, 0.05, 'triangle', 0.035);
+      tone(784, now + 0.05, 0.07, 'triangle', 0.03);
+      break;
+    case 'light':
+      // A fluorescent tube catching: a low buzz and a click.
+      tone(110, now, 0.05, 'square', 0.02);
+      tone(220, now + 0.08, 0.04, 'square', 0.02);
+      tone(1760, now + 0.16, 0.02, 'square', 0.015);
+      break;
+    case 'pop':
+      tone(660, now, 0.05, 'square', 0.025);
+      tone(990, now + 0.05, 0.08, 'square', 0.025);
+      break;
+    case 'talk':
+      tone(600 + Math.random() * 200, now, 0.03, 'square', 0.015);
+      break;
+    default:
+      break;
+  }
+}

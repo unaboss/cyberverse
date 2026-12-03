@@ -941,6 +941,7 @@ export class Floor {
         node.g.classList.toggle('rebuilding', host.status === 'rebuilding');
         node.g.classList.toggle('owned', !!host.owned);
         node.g.classList.toggle('critical-sys', !!host.critical);
+        node.g.classList.toggle('no-logs', !host.logAgent);
         node.g.classList.toggle('selected', this.selected === host.key);
         const count = host.alerts ?? 0;
         node.badge.setAttribute('visibility', count > 0 ? 'visible' : 'hidden');

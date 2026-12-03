@@ -52,6 +52,8 @@ export interface OrgView {
   colour: string;
   floor: { width: number; height: number };
   zones: { id: string; name: string; cidr: string }[];
+  /** Which networks may reach which, and on which ports: the firewall rules a defender works with. Empty for an attacker. */
+  policy: { src: string; dst: string; ports: number[] | 'any'; note: string | null }[];
   /** The buildings and places the map groups the rooms into, or null for one building. */
   sites: { id: string; name: string; kind: string; rooms: string[]; shift: { x: number; y: number } }[] | null;
   /** The room the security team (and so the learner) sits in. */
@@ -242,6 +244,7 @@ function orgView(session: Session): OrgView {
     colour: org.colour,
     floor: org.resolved.def.floor,
     zones: org.resolved.zones.map((z) => ({ id: z.id, name: z.name, cidr: z.cidr })),
+    policy: predator ? [] : org.resolved.policy.map((f) => ({ src: f.src, dst: f.dst, ports: f.ports, note: f.note ?? null })),
     home: org.resolved.def.home ?? null,
     sites: org.resolved.def.sites?.map((site) => ({ id: site.id, name: site.name, kind: site.kind ?? 'building', rooms: site.rooms, shift: site.shift ?? { x: 0, y: 0 } })) ?? null,
     departments,

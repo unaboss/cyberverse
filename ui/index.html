@@ -10,35 +10,39 @@
 <body>
   <!-- Start: choose a practical -->
   <section id="start" class="screen">
-    <header class="start-head">
-      <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Cyber<b>verse</b></div>
-      <p class="start-lede">A living miniverse. DataQuant and Siyakhula Local Municipality go about their day; somebody is about to try their luck. Pick a building in the town and climb it, one floor at a time.</p>
-      <div class="start-buttons">
-        <button id="replay-intro" class="ghost" title="Day one at DataQuant, again">Watch the intro</button>
-        <button id="open-manual" class="ghost">Operating manuals</button>
+    <div class="street-page px-ui">
+      <div id="street-wrap" class="street-wrap"></div>
+      <header class="street-head">
+        <div>
+          <div class="brand"><span class="brand-mark" aria-hidden="true"></span>Cyber<b>verse</b></div>
+          <p class="start-lede">Something is coming for DataQuant. Pick a tower and climb it, one floor at a time.</p>
+        </div>
+        <div class="start-buttons">
+          <button id="full-screen" class="px-btn">Full screen</button>
+          <button id="replay-intro" class="px-btn" title="Day one at DataQuant, again">Watch the intro</button>
+          <button id="open-manual" class="px-btn">Operating manuals</button>
+        </div>
+      </header>
+      <div class="street-foot">
+        <div class="start-options">
+          <label>Speed
+            <select id="speed">
+              <option value="1">Real time</option>
+              <option value="5">5 times faster</option>
+              <option value="10" selected>10 times faster</option>
+              <option value="20">20 times faster</option>
+            </select>
+          </label>
+          <label>Seed <input id="seed" type="number" inputmode="numeric" placeholder="random"></label>
+        </div>
+        <p class="street-note">Blue towers defend. Red attack towers are coming soon. Click a blue tower to go inside.</p>
       </div>
-    </header>
-    <div class="start-options">
-      <label>Speed
-        <select id="speed">
-          <option value="1">Real time</option>
-          <option value="5">5 times faster</option>
-          <option value="10" selected>10 times faster</option>
-          <option value="20">20 times faster</option>
-        </select>
-      </label>
-      <label>Seed <input id="seed" type="number" inputmode="numeric" placeholder="random"></label>
-      <span class="note">Guided floors run at their own pace.</span>
+      <div id="towers" class="towers-error" aria-live="polite"></div>
     </div>
-    <div class="town">
-      <figure class="town-map">
-        <svg id="town" viewBox="-365 -165 730 515" role="group" aria-label="The town. Blue buildings defend, red buildings attack."></svg>
-        <figcaption class="note">Blue buildings defend, red buildings attack. Each storey is a floor, and a lit storey is ready to play.</figcaption>
-      </figure>
-      <div id="towers" class="tower-panel" aria-live="polite"></div>
+    <div class="start-more">
+      <h2 id="others-head" class="others-head" hidden>Other practicals</h2>
+      <div id="practicals" class="cards"></div>
     </div>
-    <h2 id="others-head" class="others-head" hidden>Other practicals</h2>
-    <div id="practicals" class="cards"></div>
   </section>
 
   <!-- A round -->
@@ -67,6 +71,8 @@
     <!-- The floor fills the stage; every panel is a window over it (ui/windows.js) -->
     <main id="stage" class="stage">
       <div class="floor-wrap">
+        <canvas id="pfloor" class="pf-canvas" role="img" aria-label="Office floor, seen from above. Drag to move, scroll to zoom, click a room or a machine to open it."></canvas>
+        <canvas id="fskin" class="fskin" aria-hidden="true" style="display:none"></canvas>
         <div id="floor-view" class="floor-view">
           <svg id="floor" role="img" aria-label="Office floor. Drag to move, scroll to zoom, double-click a room to go to it."></svg>
           <div id="map-caption" class="map-caption" hidden role="status" aria-live="polite"></div>
@@ -77,6 +83,12 @@
               <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
             </button>
             <button id="map-tour" class="map-btn" type="button" title="Show me round (?)" aria-label="Show me round the screen">?</button>
+            <button id="map-book" class="map-btn" type="button" title="Notebook: IP addresses, doors, passwords, phishing and words (N)" aria-label="Open the notebook">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h8l2 2v10H3z M5 5h6 M5 8h6 M5 11h4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
+            <button id="map-blind" class="map-btn" type="button" title="Blind spots: the machines that send no logs (B)" aria-label="Show the blind spots" aria-pressed="false">
+              <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="8" r="2" fill="currentColor"/><path d="M2.5 13.5l11-11" stroke="currentColor" stroke-width="1.6"/></svg>
+            </button>
           </div>
           <div id="legend" class="legend"></div>
           <div id="toasts" class="toasts" aria-live="assertive"></div>
@@ -125,6 +137,7 @@
       <!-- A machine -->
       <aside id="host" class="host-panel" hidden>
         <header class="drawer-head">
+          <span id="host-icon" class="host-icon" aria-hidden="true"></span>
           <div class="host-title">
             <h2 id="host-name"></h2>
             <div id="host-sub" class="mono sub"></div>
@@ -135,14 +148,24 @@
           <div class="drawer-col">
             <dl id="host-facts" class="facts"></dl>
             <div id="host-actions" class="actions"></div>
-            <h3>Ports</h3>
-            <ul id="host-ports" class="ports mono"></ul>
+            <h3>Doors <small>(ports): how the network reaches this machine</small></h3>
+            <ul id="host-ports" class="ports doors"></ul>
           </div>
           <div class="drawer-col logs-col" id="logs-col">
             <h3 id="logs-head">Logs</h3>
+            <div id="log-key-box"></div>
             <pre id="host-logs" class="logs mono"></pre>
           </div>
         </div>
+      </aside>
+
+      <!-- The notebook: addresses, doors, passwords, phishing, words (ui/learn.js) -->
+      <aside id="notebook" class="notebook" hidden>
+        <header class="drawer-head nb-head">
+          <div class="host-title"><h2>Notebook</h2><div class="sub">What you've learned on the way up</div></div>
+          <button id="nb-close" class="icon" aria-label="Close the notebook" title="Close" data-pane-close>✕</button>
+        </header>
+        <div id="nb-root" class="nb-root"></div>
       </aside>
 
       <!-- "Done": a note beside whatever you just used -->
@@ -208,8 +231,9 @@
 
   <!-- A guided floor is complete -->
   <div id="complete" class="modal" hidden>
+    <canvas id="cp-confetti" class="cp-confetti" aria-hidden="true"></canvas>
     <div class="modal-card complete-card">
-      <div class="complete-mark" aria-hidden="true">✓</div>
+      <div class="complete-mark" aria-hidden="true"><span class="cp-star"></span><span class="cp-star"></span><span class="cp-star"></span></div>
       <div id="cp-floor" class="eyebrow"></div>
       <h2 id="cp-title"></h2>
       <p id="cp-last" class="complete-last"></p>
