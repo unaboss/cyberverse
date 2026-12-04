@@ -2366,3 +2366,27 @@ code.hash.diff { color: var(--rd, var(--critical)); box-shadow: inset 0 0 0 2px 
   #round .map-caption p { font-size: 12px; line-height: 1.3; }
   .px-round .map-tools { right: 6px; bottom: 6px; }
 }
+
+/* ---------------------------------------------------------- the alert pop-up
+   Click an alert in the SOC console and it opens here, over the office map,
+   with everything about it and what you can do. */
+.alert.open { outline: 2px solid var(--yl, var(--guide)); outline-offset: -2px; }
+.alert-pop { position: fixed; z-index: 970; overflow-y: auto; overscroll-behavior: contain; animation: px-pop 0.24s steps(3); }
+.alert-pop .alert-card { margin: 0; cursor: default; padding: 14px 16px 16px; }
+.alert-pop .alert-card:hover { background: var(--pw2, var(--panel)); }
+.alert-pop .alert-name { font-size: 18px; }
+.alert-pop .alert-sum { font-size: 13px; }
+.alert-pop .alert-more { margin-top: 12px; }
+.alert-pop .alert-buttons button { padding: 7px 12px 8px; }
+.alert-pop-close { margin-left: 4px; background: transparent !important; box-shadow: none !important; padding: 0 6px; font-size: 16px; }
+.alert-pop .alert.closed { opacity: 1; }
+.px-round .alert-pop .alert-card { background: var(--pw2); box-shadow: 0 0 0 3px var(--pk), inset 5px 0 0 var(--sev), inset 0 0 0 2px var(--pb), 8px 8px 0 2px rgb(0 0 0 / 0.5); }
+.alert-pop:not(:is(.px-round *)) .alert-card { background: var(--panel); border: 1px solid var(--line-2); border-left: 4px solid var(--sev); border-radius: 10px; box-shadow: 0 18px 40px rgb(0 0 0 / 0.5); }
+/* Cards opened from inside it (who is this address?) sit above it. */
+.ipcard { z-index: 1000; }
+.term-tip { z-index: 1010; }
+@media (max-height: 520px) {
+  .alert-pop .alert-card { padding: 10px 12px 12px; }
+  .alert-pop .alert-name { font-size: 15px; }
+  .alert-pop .alert-more p { font-size: 13px; }
+}

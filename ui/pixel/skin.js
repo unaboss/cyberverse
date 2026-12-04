@@ -22,8 +22,12 @@ import { rng } from './art.js';
 const NS = 'http://www.w3.org/2000/svg';
 const FRAMES = 8;
 const FPS = 6;
-/** Screen pixels (CSS) per art pixel the skin aims for: finer when the whole floor is in view. */
-const pixelFor = (k) => Math.min(3, Math.max(2, 1.5 + k));
+/**
+ * Screen pixels (CSS) per art pixel the skin aims for: about one and a third
+ * on a computer, about one on a phone, so desks, machines and people read
+ * clearly and it still looks like pixel art.
+ */
+const pixelFor = (k) => Math.min(1.75, Math.max(1, 0.9 + 0.5 * k));
 /** What the live map keeps on show over the pixel art. */
 const LIVE = '.fx, .labels, .badge, .skin-live';
 
@@ -156,7 +160,7 @@ export class PixelSkin {
     const s = m.a / pixelFor(m.a);
     // Whole half-octave steps, so a small zoom doesn't bake the map again.
     const q = 2 ** (Math.round(Math.log2(s) * 2) / 2);
-    return Math.min(1.4, Math.max(0.18, q));
+    return Math.min(2, Math.max(0.18, q));
   }
 
   async bake() {

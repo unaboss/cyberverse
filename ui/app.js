@@ -884,47 +884,111 @@ function drawAlerts() {
   const list = $('alerts');
   if (alerts.length === 0) {
     list.replaceChildren(h('li', { class: 'note', style: 'padding:14px' }, 'Quiet so far. Alerts land here the moment a sensor sees something it has a rule for.'));
+    drawAlertPop();
     return;
   }
   list.replaceChildren(...alerts.map((a) => alertItem(a)));
+  drawAlertPop();
 }
 
 function alertItem(a) {
-  const expanded = state.expanded === a.id;
+  const open = state.expanded === a.id;
   const li = h(
     'li',
-    { class: `alert sev-${a.severity}${a.status === 'closed' ? ' closed' : ''}${freshId === a.id ? ' fresh' : ''}${a.drill ? ' drill' : ''}${state.glowAlert?.id === a.id && Date.now() < state.glowAlert.until ? ' guide-glow' : ''}`, 'data-alert': a.id },
+    { class: `alert sev-${a.severity}${a.status === 'closed' ? ' closed' : ''}${open ? ' open' : ''}${freshId === a.id ? ' fresh' : ''}${a.drill ? ' drill' : ''}${state.glowAlert?.id === a.id && Date.now() < state.glowAlert.until ? ' guide-glow' : ''}`, 'data-alert': a.id, tabindex: 0, role: 'button', 'aria-expanded': String(open) },
     h('div', { class: 'alert-top' }, h('span', { class: 'alert-sev' }, a.severity), a.drill ? h('span', { class: 'drill-tag' }, 'Test') : null, h('span', { class: 'alert-name' }, a.name), h('span', { class: 'alert-time' }, a.clock)),
     h('div', { class: 'alert-sum' }, ...learn.rich(a.summary, { words: false })),
   );
-  li.addEventListener('click', () => {
-    state.expanded = expanded ? null : a.id;
-    if (!expanded) look('alert', String(a.id));
+  const toggle = () => {
+    state.expanded = open ? null : a.id;
+    if (!open) look('alert', String(a.id));
     renderAlerts();
+  };
+  li.addEventListener('click', toggle);
+  li.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      toggle();
+    }
   });
-  if (expanded) {
-    const more = h(
-      'div',
-      { class: 'alert-more', onclick: (e) => e.stopPropagation() },
-      a.src ? h('p', { class: 'alert-from' }, h('b', {}, 'From '), learn.ipLink(a.src), ` · ${fromWho(a)}`) : null,
-      h('p', {}, a.response),
-      h('div', { class: 'tag' }, `${a.drill ? 'Practice alert' : `${a.rule} · ATT&CK ${a.attack} · ${a.sensor}`} · seen ${a.count} time${a.count === 1 ? '' : 's'} · ${a.verdict ? `closed as ${a.verdict.replace('-', ' ')}` : a.status}`),
-      h(
-        'div',
-        { class: 'alert-buttons' },
-        a.status === 'new' ? h('button', { class: 'small', onclick: () => act({ type: 'acknowledge', alert: a.id }) }, 'Pick it up') : null,
-        a.status !== 'closed' ? h('button', { class: 'small', onclick: () => act({ type: 'classify', alert: a.id, verdict: 'true-positive' }) }, 'True positive') : null,
-        a.status !== 'closed' ? h('button', { class: 'small', onclick: () => act({ type: 'classify', alert: a.id, verdict: 'false-positive' }) }, 'False positive') : null,
-        a.src && isOutside(a.src) && !state.snap.blocks.includes(a.src) ? lockable('block', h('button', { class: 'small danger', onclick: () => act({ type: 'block', src: a.src }) }, `Block ${a.src}`)) : null,
-        a.host ? h('button', { class: 'small', onclick: () => openHost(a.host) }, 'Open machine') : null,
-        a.host && !a.drill ? h('button', { class: 'small follow', onclick: () => (clearTimeout(state.captionTimer), learn.follow(a)) }, 'Follow the attack ▶') : null,
-        a.srcHost && a.srcHost !== a.host ? h('button', { class: 'small', onclick: () => openHost(a.srcHost) }, 'Open where it came from') : null,
-      ),
-    );
-    li.appendChild(more);
-  }
   return li;
 }
+
+/** Close the alert pop-up, then do something else (open a machine, follow the attack). */
+const leavingPop = (fn) => () => {
+  state.expanded = null;
+  renderAlerts();
+  fn();
+};
+
+/**
+ * The alert you clicked, in a pop-up over the office map: everything about it and
+ * what you can do, readable on any screen. It doesn't block the page, so the guide
+ * stays in view; ✕, Esc or clicking the alert again closes it.
+ */
+function drawAlertPop() {
+  const pop = $('alert-pop');
+  const a = state.expanded !== null ? state.alerts.get(state.expanded) : null;
+  if (!a) {
+    pop.hidden = true;
+    return;
+  }
+  const close = h('button', { class: 'icon alert-pop-close', type: 'button', 'aria-label': 'Close the alert', title: 'Close' }, '✕');
+  close.addEventListener('click', () => {
+    state.expanded = null;
+    renderAlerts();
+  });
+  pop.replaceChildren(
+    h(
+      'div',
+      { class: `alert alert-card sev-${a.severity}${a.status === 'closed' ? ' closed' : ''}` },
+      h('div', { class: 'alert-top' }, h('span', { class: 'alert-sev' }, a.severity), a.drill ? h('span', { class: 'drill-tag' }, 'Test') : null, h('span', { class: 'alert-name' }, a.name), h('span', { class: 'alert-time' }, a.clock), close),
+      h('div', { class: 'alert-sum' }, ...learn.rich(a.summary, { words: false })),
+      h(
+        'div',
+        { class: 'alert-more' },
+        a.src ? h('p', { class: 'alert-from' }, h('b', {}, 'From '), learn.ipLink(a.src), ` · ${fromWho(a)}`) : null,
+        h('p', {}, a.response),
+        h('div', { class: 'tag' }, `${a.drill ? 'Practice alert' : `${a.rule} · ATT&CK ${a.attack} · ${a.sensor}`} · seen ${a.count} time${a.count === 1 ? '' : 's'} · ${a.verdict ? `closed as ${a.verdict.replace('-', ' ')}` : a.status}`),
+        h(
+          'div',
+          { class: 'alert-buttons' },
+          a.status === 'new' ? h('button', { class: 'small', onclick: () => act({ type: 'acknowledge', alert: a.id }) }, 'Pick it up') : null,
+          a.status !== 'closed' ? h('button', { class: 'small', onclick: () => act({ type: 'classify', alert: a.id, verdict: 'true-positive' }) }, 'True positive') : null,
+          a.status !== 'closed' ? h('button', { class: 'small', onclick: () => act({ type: 'classify', alert: a.id, verdict: 'false-positive' }) }, 'False positive') : null,
+          a.src && isOutside(a.src) && !state.snap.blocks.includes(a.src) ? lockable('block', h('button', { class: 'small danger', onclick: () => act({ type: 'block', src: a.src }) }, `Block ${a.src}`)) : null,
+          a.host ? h('button', { class: 'small', onclick: leavingPop(() => openHost(a.host)) }, 'Open machine') : null,
+          a.host && !a.drill ? h('button', { class: 'small follow', onclick: leavingPop(() => (clearTimeout(state.captionTimer), learn.follow(a))) }, 'Follow the attack ▶') : null,
+          a.srcHost && a.srcHost !== a.host ? h('button', { class: 'small', onclick: leavingPop(() => openHost(a.srcHost)) }, 'Open where it came from') : null,
+        ),
+      ),
+    ),
+  );
+  const wasHidden = pop.hidden;
+  pop.hidden = false;
+  placeAlertPop();
+  if (wasHidden) close.focus({ preventScroll: true });
+}
+
+/** Over the middle of the office map, wherever the windows have left it. */
+function placeAlertPop() {
+  const pop = $('alert-pop');
+  if (pop.hidden) return;
+  const r = $('floor-view').getBoundingClientRect();
+  const area = r.width > 200 && r.height > 160 ? r : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+  const w = Math.min(480, area.width - 20);
+  pop.style.width = `${Math.round(w)}px`;
+  pop.style.left = `${Math.round(area.left + (area.width - w) / 2)}px`;
+  pop.style.top = `${Math.round(area.top + 10)}px`;
+  pop.style.maxHeight = `${Math.round(Math.max(160, Math.min(area.height, innerHeight - area.top) - 20))}px`;
+}
+addEventListener('resize', () => placeAlertPop());
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && !$('alert-pop').hidden && state.expanded !== null) {
+    state.expanded = null;
+    renderAlerts();
+  }
+});
 
 /** Who an alert's source address belongs to, as the asset register knows it. */
 function fromWho(a) {
