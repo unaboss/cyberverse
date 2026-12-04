@@ -24,7 +24,7 @@
 
   // From your Cloudflare Access application (see the deploy steps). Until both
   // are set, the lab refuses every API call.
-  "vars": { "ACCESS_TEAM_DOMAIN": "", "ACCESS_AUD": "" },
+  "vars": { "ACCESS_TEAM_DOMAIN": "unarinemasiavhula.cloudflareaccess.com", "ACCESS_AUD": "73d219c36fc6067afed8314e2a6a595e627e6f73152966f313cc750e787aae92" },
 
   "observability": { "enabled": true }
 }
