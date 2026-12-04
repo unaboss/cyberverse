@@ -179,6 +179,25 @@ function bubble(g, W, ox, oy, b) {
   }
 }
 
+/** A phone or tablet: no mouse to hover with, a finger to point. */
+export const onTouch = () => window.matchMedia('(hover: none) and (pointer: coarse)').matches;
+
+/**
+ * On a phone, go full screen and hold the screen sideways, where the browser
+ * allows it (Android; an iPhone keeps its bars and shows "turn your phone"
+ * instead). A computer is left as it is: full screen is the player's choice.
+ */
+export function phoneLandscape() {
+  if (!onTouch()) return;
+  const el = document.documentElement;
+  const lock = () => screen.orientation?.lock?.('landscape').catch(() => {});
+  if (document.fullscreenElement || !el.requestFullscreen) {
+    lock();
+    return;
+  }
+  el.requestFullscreen({ navigationUI: 'hide' }).then(lock, () => {});
+}
+
 /** Go full screen (browsers only allow it straight after a click or key). */
 export function goFullScreen() {
   const el = document.documentElement;
@@ -205,6 +224,7 @@ export function startGate({ onDone } = {}) {
     if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
     document.removeEventListener('keydown', go, true);
+    phoneLandscape();
     unlockSound();
     gate.classList.add('leaving');
     setTimeout(() => gate.remove(), 350);

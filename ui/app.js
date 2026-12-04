@@ -14,7 +14,7 @@ import { alertSound, doneSound, floorSound, isMuted, setMuted, sfx, stepSound, u
 import { renderMarkdown } from './markdown.js';
 import { ToolDesk } from './tools.js';
 import { Tour, tourSeen } from './tour.js';
-import { goFullScreen, playIntro, startGate } from './intro.js';
+import { goFullScreen, phoneLandscape, playIntro, startGate } from './intro.js';
 import { Learn } from './learn.js';
 
 const $ = (id) => document.getElementById(id);
@@ -606,6 +606,7 @@ function reloadedNote(inRound) {
 }
 
 $('brief-go').addEventListener('click', async () => {
+  phoneLandscape();
   $('briefing').hidden = true;
   const snap = await api.post(`/api/sessions/${state.id}/begin`);
   apply(snap);
@@ -1920,6 +1921,7 @@ document.addEventListener('fullscreenchange', () => {
   $('full-screen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
 });
 $('replay-intro').addEventListener('click', () => {
+  phoneLandscape();
   street.hold();
   playIntro({ onDone: (how) => street.enter(how === 'go') });
 });

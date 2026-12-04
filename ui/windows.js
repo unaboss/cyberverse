@@ -14,7 +14,8 @@ const BAR_H = 34;
 const STEP = 24;
 const SNAP = 14; // how close an edge must come before it clicks into place
 const GAP = 10; // the gap a snapped window keeps from the stage edge and its neighbours
-const PHONE = '(max-width: 760px)';
+// A narrow window, or a phone held sideways (short): the windows stack instead of floating.
+const PHONE = '(max-width: 760px), (max-height: 520px)';
 
 function load() {
   try {
