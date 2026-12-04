@@ -59,7 +59,7 @@ const OFFICE = { x: 130, y: 112, w: 60 };
 
 // The walk out, in seconds.
 const BEAT = { open: 0.3, walk: 0.9, out: 2.4, shut: 2.4, look: 2.5, pull: 2.9, pulled: 4.1, lights: 3.9, labels: 4.2, done: 6 };
-const ZOOM = 2.6;
+const ZOOM = 1.45;
 
 const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
 const clamp01 = (u) => Math.max(0, Math.min(1, u));

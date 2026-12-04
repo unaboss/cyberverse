@@ -124,4 +124,17 @@ test('checks the Access token: signature, audience, team and expiry', async () =
   tampered[1] = b64({ ...good, email: 'admin@example.com' });
   assert.match((await check(tampered.join('.'))) ?? '', /signature is wrong/);
   assert.match((await check('not.a-token')) ?? '', /malformed/);
+  // A browser's CF_Authorization cookie counts as the login too.
+  forgetAccessKeys();
+  const viaCookie = new Request('https://lab.example.co.za/api/practicals', { headers: { cookie: `theme=dark; CF_Authorization=${token(good)}` } });
+  assert.equal(await accessProblem(viaCookie, settings, fetcher, now), null);
+});
+
+test('with ACCESS_GATE "edge", a request Access let through without a login is served, a bad login is not', async () => {
+  const env: Env = { ROUNDS: fakeRounds(), ACCESS_TEAM_DOMAIN: 'cyberverse.cloudflareaccess.com', ACCESS_AUD: 'aud-tag-123', ACCESS_GATE: 'edge' };
+  assert.equal((await call(env, '/api/practicals', {}, 'lab.example.co.za')).status, 200);
+  assert.equal((await call(env, '/api/practicals', { headers: { 'cf-access-jwt-assertion': 'not.a-token' } }, 'lab.example.co.za')).status, 403);
+  // Without the switch, no login is still refused.
+  const strict: Env = { ...env, ACCESS_GATE: undefined };
+  assert.equal((await call(strict, '/api/practicals', {}, 'lab.example.co.za')).status, 403);
 });

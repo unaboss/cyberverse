@@ -187,8 +187,8 @@ export function goFullScreen() {
 }
 
 /**
- * The title card before the intro: one click (or key) takes the browser full
- * screen and wakes the sound, then the intro plays.
+ * The title card before the intro: one click (or key) wakes the sound, then
+ * the intro plays. Full screen is the player's choice (the button top right).
  */
 export function startGate({ onDone } = {}) {
   void loadFonts();
@@ -200,12 +200,11 @@ export function startGate({ onDone } = {}) {
     <div class="gate-brand"><span class="px-diamond" aria-hidden="true"></span>CYBERVERSE</div>
     <p class="gate-sub">Day one at DataQuant</p>
     <button type="button" class="gate-go">Click to start</button>
-    <p class="gate-hint">Plays full screen · Esc to leave</p>`;
+    <p class="gate-hint">Sound on · Esc skips the intro</p>`;
   const go = (event) => {
     if (event.type === 'keydown' && !['Enter', ' '].includes(event.key)) return;
     event.preventDefault();
     document.removeEventListener('keydown', go, true);
-    goFullScreen();
     unlockSound();
     gate.classList.add('leaving');
     setTimeout(() => gate.remove(), 350);

@@ -63,15 +63,30 @@ async function signingKeys(team: string, fetcher: typeof fetch, now: number): Pr
  * Null when the request carries a valid Access login for this lab, otherwise
  * the reason it doesn't (for the log, not for the learner).
  */
+/** The reason given when a request carries no Access login at all. */
+export const NO_LOGIN = 'No Cloudflare Access login on the request.';
+
+/**
+ * The Access token on a request: the header Access adds on the way in, or,
+ * for a browser, the CF_Authorization cookie Access set when the learner signed in.
+ */
+export function accessToken(request: Request): string | null {
+  const header = request.headers.get('cf-access-jwt-assertion');
+  if (header) return header;
+  const cookie = request.headers.get('cookie') ?? '';
+  const m = /(?:^|;\s*)CF_Authorization=([^;]+)/.exec(cookie);
+  return m ? decodeURIComponent(m[1]!) : null;
+}
+
 export async function accessProblem(request: Request, settings: AccessSettings, fetcher: typeof fetch = fetch, now = Date.now()): Promise<string | null> {
   const team = settings.ACCESS_TEAM_DOMAIN?.trim();
   const aud = settings.ACCESS_AUD?.trim();
   if (!team || !aud) {
     return 'Cloudflare Access is not set up: ACCESS_TEAM_DOMAIN and ACCESS_AUD are empty.';
   }
-  const token = request.headers.get('cf-access-jwt-assertion');
+  const token = accessToken(request);
   if (!token) {
-    return 'No Cloudflare Access login on the request.';
+    return NO_LOGIN;
   }
   const parts = token.split('.');
   if (parts.length !== 3) {

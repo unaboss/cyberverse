@@ -16,7 +16,7 @@
 import { buildWorld, memorySource, type WorldBundle } from '../src/world/build.ts';
 import { snapshot } from '../src/engine/view.ts';
 import { apiParts, catalogue, errorResponse, HttpError, json, newSession, readJson, sessionRoute, type Live } from '../src/server/api.ts';
-import { accessProblem, type AccessSettings } from './access.ts';
+import { accessProblem, NO_LOGIN, type AccessSettings } from './access.ts';
 
 // The few Cloudflare runtime types this file uses, kept here so the project
 // needs no extra type package.
@@ -42,6 +42,14 @@ export interface Env extends AccessSettings {
    * the Access check for requests to localhost. Never set in wrangler.jsonc.
    */
   LAB_OPEN?: string;
+  /**
+   * "edge": Cloudflare Access at the edge is the gate. A request that reaches
+   * the Worker with no Access login at all is one Access let through without
+   * a token (a Bypass policy, like "anyone in South Africa"), so it is served;
+   * a login that is there but forged or expired is still refused. Leave it
+   * unset to insist on a login on every API call.
+   */
+  ACCESS_GATE?: string;
 }
 
 /** The world files and a stamp for this build, written by build.ts. */
@@ -62,6 +70,9 @@ export function createLab(data: WorldFiles) {
       return true;
     }
     const problem = await accessProblem(request, env);
+    if (problem === NO_LOGIN && env.ACCESS_GATE === 'edge') {
+      return true;
+    }
     if (problem) {
       log(`[access] refused ${request.method} ${url.pathname}: ${problem}`);
       return false;

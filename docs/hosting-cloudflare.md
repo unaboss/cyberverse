@@ -87,6 +87,12 @@ dashboard, search the dashboard for it.
 
    These are not secrets: the AUD tag only names the application.
 
+   If your Access application has a **Bypass** policy (for example, anyone in
+   South Africa may play without signing in), Access lets those visitors
+   through without a login token. Add `"ACCESS_GATE": "edge"` to the same
+   `vars` so the Worker trusts Access's decision; a login that is present but
+   forged or expired is still refused.
+
 5. **Deploy.**
 
    ```bash

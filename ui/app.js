@@ -1920,7 +1920,6 @@ document.addEventListener('fullscreenchange', () => {
   $('full-screen').textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen';
 });
 $('replay-intro').addEventListener('click', () => {
-  goFullScreen();
   street.hold();
   playIntro({ onDone: (how) => street.enter(how === 'go') });
 });
